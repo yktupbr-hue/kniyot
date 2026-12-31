@@ -255,7 +255,7 @@
       if (!Cloud.stale || !READY) return;
       const a = document.activeElement;
       if (root.querySelector('[data-add] input')?.value) return; // באמצע הקלדה של מוצר
-      if (root.querySelector('[data-form], [data-finish]') || (a && root.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value)) return;
+      if (root.querySelector('[data-form], [data-finish], [data-receipt]') || (a && root.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value)) return;
       const focus = a && a.closest && a.closest('[data-add]');
       Cloud.stale = false;
       const y = window.scrollY; applyTheme(); render(); window.scrollTo(0, y);

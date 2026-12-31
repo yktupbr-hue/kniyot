@@ -38,6 +38,7 @@ window.BLUEPRINT = {
     {
       id: 'trips', label: 'קניות', item: 'קנייה', icon: 'wallet',
       title: 'store', subtitle: 'note', date: 'when', money: 'total', newestFirst: true,
+      listTop: '<a class="btn btn--primary more" href="#/x/receipt">קבלה דיגיטלית מרמי לוי</a>',
       fields: [
         { id: 'store', label: 'איפה', type: 'select', options: window.HOME_SHOP.stores, required: true, default: 'סופר' },
         { id: 'when', label: 'תאריך', type: 'date', required: true, default: 'today' },
@@ -67,7 +68,7 @@ window.BLUEPRINT = {
     { label: 'שני הטלפונים מתעדכנים מאותה רשימה', status: 'פעיל' },
     { label: 'הערכת עלות לפי מה ששילמתם בפעם הקודמת', status: 'פעיל' },
     { label: 'הצעה למוצרים שעומדים להיגמר', status: 'פעיל' },
-    { label: 'קריאת חשבונית מקישור', status: 'בהמשך' }
+    { label: 'קריאת קבלה דיגיטלית של רמי לוי, בהעתקה והדבקה', status: 'פעיל' }
   ],
 
   // דוגמאות בלבד, גם המחירים. נמחקות בלחיצה אחת בהגדרות

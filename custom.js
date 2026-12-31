@@ -56,12 +56,13 @@
 
   // מה קנינו עד היום, לפי הפירוט ששמור בקניות (lines). פיקדון ושקיות קנייה הם לא מוצרים
   const CATS = { 'ירקות ופירות': 'פירות וירקות', 'חלב, ביצים וגבינות': 'חלב וביצים', 'בשר, עוף ודגים': 'בשר ודגים', 'לחם ומזווה': 'יבשים ושימורים', 'מתוקים ונשנושים': 'חטיפים ומתוקים', 'נייר וחד-פעמי': 'ניקיון', 'ניקיון וכביסה': 'ניקיון', 'היגיינה וטיפוח': 'טיפוח ותינוקות' };
-  let H = new Map();
+  let H = new Map(), CODES = new Map(); // CODES: ברקוד > השם שאישרתם לו
   function refresh() {
-    H = new Map();
+    H = new Map(); CODES = new Map();
     const sorted = trips().filter(t => Array.isArray(t.lines) && t.when).sort((a, b) => a.when < b.when ? -1 : 1);
     for (const t of sorted) for (const l of t.lines) {
       const key = keyOf(l.name);
+      for (const c of l.codes || []) CODES.set(String(c), l.name);
       if (!key || /^פיקדון|^שקיות קנייה$/.test(key)) continue;
       if (!H.has(key)) H.set(key, { key, cat: '', buys: [] });
       const e = H.get(key), unit = /ק["״]ג|קילו/.test(l.unit || '') ? KG : '', last = e.buys[e.buys.length - 1];
@@ -106,7 +107,7 @@
     return out.sort((a, b) => b.over - a.over);
   }
 
-  const ui = { store: '', want: false, pick: new Set(), all: false };
+  const ui = { store: '', want: false, pick: new Set(), all: false, rc: null, err: '', link: '' };
   const guard = async fn => { try { await fn(); } catch (e) { h.toast(e.message || 'השמירה נכשלה, נסו שוב'); } };
 
   // ציור מחדש בלי לקפוץ לראש המסך: חשוב כשמסמנים מוצרים בזה אחר זה
@@ -263,17 +264,138 @@
     const freq = stores.map(s => [s, cart.filter(i => (i.store || 'סופר') === s).length]).sort((a, b) => b[1] - a[1])[0][0];
     const left = by(NEED).filter(i => !ui.store || (i.store || 'סופר') === ui.store).length;
     return `${h.top('סיום קנייה', `${count(cart.length, 'מוצר אחד', 'מוצרים')} בעגלה`, '#/x/shop')}
+      <a class="btn btn--ghost more" href="#/x/receipt">${icon('file')}יש קבלה דיגיטלית מרמי לוי</a>
       <form class="form" data-finish novalidate>
         <div class="f"><span>איפה קניתם</span><div class="pills">${stores.map(s => `<label><input type="radio" name="store" value="${esc(s)}" ${s === (ui.store || freq) ? 'checked' : ''}>${esc(s)}</label>`).join('')}</div></div>
         <div class="f" data-f="total"><label for="t-total">כמה שילמתם</label><div class="money-in"><input id="t-total" name="total" type="text" inputmode="decimal" dir="ltr" autocomplete="off"><b>₪</b></div>
           ${est ? `<small class="muted">הערכנו ${esc(money(est))}${miss ? `, בלי ${count(miss, 'מוצר אחד', 'מוצרים')} שאין להם מחיר` : ''}</small>` : ''}<span class="err" hidden></span></div>
         <div class="f"><span>חשבונית (לא חובה)</span><div class="photo-in"><label class="btn btn--ghost btn--sm">${icon('camera')}צילום<input type="file" accept="image/*" capture="environment" data-photo="photo" hidden></label><input type="hidden" name="photo" value=""></div></div>
-        <div class="f" data-f="link"><label for="t-link">קישור לחשבונית (לא חובה)</label><input id="t-link" name="link" type="url" inputmode="url" dir="ltr" autocomplete="off"><span class="err" hidden></span></div>
         ${left ? `<p class="muted">${count(left, 'מוצר אחד שלא קניתם יישאר', 'מוצרים שלא קניתם יישארו')} ברשימה.</p>` : ''}
         <div style="height:70px"></div>
         <div class="savebar savebar--up"><button class="btn btn--primary" type="submit">${icon('check')}שמירת הקנייה</button></div>
       </form>`;
   });
+
+  // ---------- קבלה של רמי לוי, מטקסט שהועתק מהדף ----------
+  // הכול נקרא בטלפון. נשמרים רק תאריך, סניף, סכום ומוצרים. שם, טלפון וכרטיס לא נשמרים
+  function readReceipt(text) {
+    const t = String(text).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[״”“]/g, '"').replace(/[׳’`]/g, "'").replace(/\s+/g, ' ').trim();
+    const cents = (a, b) => (+a.replace(/,/g, '') * 100 + +b) / 100;
+    const P = '(?:₪ ?(\\d[\\d,]*) ?\\. ?(\\d\\d)|(\\d[\\d,]*) ?\\. ?(\\d\\d) ?₪)';
+    const day = t.match(/(\d{1,2})[/.](\d{1,2})[/.](20\d\d)/), sumM = t.match(new RegExp('סה"כ שולם ?' + P)), cnt = t.match(/(\d+) פריטים/), br = t.match(/סניף (.+?) סה"כ שולם/);
+    if (!day || !sumM) return null;
+    const start = cnt ? cnt.index + cnt[0].length : sumM.index + sumM[0].length, body = t.slice(start).replace(/^ \d+ במבצע/, '');
+    const re = new RegExp('(\\d{2,14}) ?' + P + ' (\\d+(?:\\.\\d+)?) ?(ק"ג|יח\')(?: ?-₪ ?\\d+ ?\\. ?\\d\\d| ?-\\d+ ?\\. ?\\d\\d ?₪)?', 'g');
+    const list = []; let m, from = 0;
+    while ((m = re.exec(body))) {
+      // השם הוא מה שבין המוצר הקודם לברקוד, בלי פירוט ההנחה שנפתח ובלי התווית "מבצע"
+      const name = body.slice(from, m.index).replace(/^.*הנחה ?-?₪? ?\d+ ?\. ?\d\d ?₪?/, '').replace(/^( ?מבצע )+/, '').trim();
+      from = m.index + m[0].length;
+      list.push({ code: m[1], raw: name || m[1], qty: +m[6], unit: m[7] === 'ק"ג' ? KG : '', paid: m[2] ? cents(m[2], m[3]) : cents(m[4], m[5]) });
+    }
+    return { when: `${day[3]}-${day[2].padStart(2, '0')}-${day[1].padStart(2, '0')}`, branch: br ? br[1].trim().slice(0, 40) : '', total: sumM[1] ? cents(sumM[1], sumM[2]) : cents(sumM[3], sumM[4]), count: cnt ? +cnt[1] : list.length, items: list };
+  }
+  // ברקוד שכבר אישרתם לו שם, ואם אין: השם המוכר הארוך ביותר שמופיע בשם שבקבלה
+  function nameFor(it) {
+    if (/^פיקדון/.test(it.raw)) return 'פיקדון';
+    if (/שקי(ת|ות) (קני+ה|גופי+ה|נשיאה)/.test(it.raw)) return 'שקיות קנייה';
+    if (CODES.has(it.code)) return CODES.get(it.code);
+    const n = ` ${norm(it.raw)} `, all = new Set([...NAMES, ...Object.keys(SAME), ...H.keys(), ...items().map(i => norm(i.name))]);
+    const hit = [...all].filter(x => x && n.includes(` ${x} `)).sort((a, b) => b.length - a.length || n.indexOf(` ${a} `) - n.indexOf(` ${b} `))[0];
+    return hit ? (itemOf(keyOf(hit)) || {}).name || keyOf(hit) : norm(it.raw);
+  }
+  const fixed = l => /^פיקדון$|^שקיות קנייה$/.test(l.name);
+  const paidLines = t => Array.isArray(t.lines) && t.lines.some(l => num(l.paid));
+
+  // קנייה שכבר שמורה בלי ברקודים: מחברים כל שורה בקבלה לשם שכבר נתתם. רק כשאין ספק, אחרת נשאר השם שזוהה
+  function keepNames(list, lines) {
+    const left = new Set(list), old = new Set(lines), eq = (a, b) => Math.abs(a - b) < .005, kg = l => /ק["״]ג|קילו/.test(l.unit || '');
+    const fits = l => [...left].filter(i => eq(i.paid, num(l.paid)) && (i.unit === KG) === kg(l));
+    const take = (l, its) => { old.delete(l); for (const i of its) { left.delete(i); i.name = norm(l.name); } };
+    for (const l of lines) { const i = fits(l).find(x => keyOf(x.name) === keyOf(l.name)); if (i) take(l, [i]); }
+    // שתי שורות בקבלה שנרשמו כמוצר אחד
+    for (const l of [...old]) {
+      const a = [...left].filter(i => !i.unit), two = [];
+      a.forEach((x, k) => a.slice(k + 1).forEach(y => { if (eq(x.paid + y.paid, num(l.paid))) two.push([x, y]); }));
+      const near = two.filter(([x, y]) => list.indexOf(y) - list.indexOf(x) === 1), one = two.length === 1 ? two : near;
+      if (!kg(l) && !fits(l).length && one.length === 1) take(l, one[0]);
+    }
+    for (const l of [...old]) { const f = fits(l), same = [...old].filter(o => eq(num(o.paid), num(l.paid)) && kg(o) === kg(l)); if (f.length === 1 && same.length === 1) take(l, f); }
+  }
+
+  function openReceipt(text) {
+    refresh();
+    ui.err = ''; ui.link = '';
+    const link = String(text).match(/https:\/\/digi\.rami-levy\.co\.il\/[A-Za-z0-9]+/), r = readReceipt(text);
+    if (!r || !r.items.length) {
+      if (link) { ui.link = link[0]; ui.err = 'זה הקישור עצמו. צריך לפתוח אותו, להעתיק את הדף ולהדביק כאן.'; }
+      else ui.err = 'לא מצאתי כאן קבלה של רמי לוי. העתיקו את כל הדף, מהתחלה ועד הסוף.';
+      return;
+    }
+    if (r.items.length < r.count) { ui.err = `הועתקו ${r.items.length} מוצרים מתוך ${r.count}. בקבלה לוחצים על "הצגת עוד פריטים", ואז מעתיקים שוב את כל הדף.`; return; }
+    // שישייה: הפיקדון שאחרי המוצר מגלה שיש בו 6 יחידות
+    r.items.forEach((it, i) => { const p = r.items[i - 1]; if (/^פיקדון שישי/.test(it.raw) && p && !p.unit && p.qty === it.qty) { p.qty *= 6; it.qty *= 6; } });
+    const near = trips().filter(t => t.when === r.when), diff = t => Math.abs(num(t.total) - r.total);
+    r.same = near.find(t => paidLines(t) && diff(t) < .01);
+    r.fill = r.same ? null : near.filter(t => !paidLines(t) && (t.store || 'סופר') === 'סופר' && diff(t) <= Math.max(2, r.total / 100)).sort((a, b) => diff(a) - diff(b))[0];
+    // קנייה ששמורה עם מחירים אבל בלי ברקודים: משאירים את השמות שכבר נתתם
+    const old = r.same ? r.same.lines.filter(l => !l.codes) : [];
+    r.done = Boolean(r.same && !old.length);
+    for (const it of r.items) it.name = nameFor(it);
+    if (r.same) keepNames(r.items, old);
+    r.keep = new Set();
+    ui.rc = r;
+  }
+  // מה יורד מהרשימה: מה שמופיע בקבלה ומה שסומן בעגלה. רק בקבלה מהימים האחרונים
+  const bought = () => { const r = ui.rc, keys = new Set(r.items.map(i => keyOf(i.name))); return daysSince(r.when) > 3 ? [] : items().filter(i => onList(i) && (keys.has(keyOf(i.name)) || (i.status === CART && (i.store || 'סופר') === 'סופר'))); };
+  const offsHtml = () => { const l = bought(); return l.length ? `<h2>יורדים מהרשימה</h2><p class="muted">מה שלא קניתם, לחצו עליו והוא יישאר.</p><div class="wrapchips">${l.map(i => { const on = !ui.rc.keep.has(i.id); return `<button type="button" class="chip-btn ${on ? 'on' : ''}" data-keep="${esc(i.id)}" aria-pressed="${on}">${icon(on ? 'check' : 'plus')}${esc(i.name)}</button>`; }).join('')}</div>` : ''; };
+
+  LA.view('receipt', () => {
+    refresh();
+    const r = ui.rc;
+    if (!r) return `${h.top('קבלה מרמי לוי', '', '#/t/trips')}
+      <ol class="card steps"><li>פותחים את הקישור לקבלה, מההודעה של רמי לוי.</li><li>יורדים בדף ולוחצים על <b>הצגת עוד פריטים</b>, כדי שכל המוצרים ייפתחו.</li><li>מסמנים את כל הדף ומעתיקים.</li><li>חוזרים לכאן ומדביקים.</li></ol>
+      <form class="form" data-receipt novalidate>
+        <div class="f ${ui.err ? 'bad' : ''}"><label for="r-text">הטקסט של הקבלה</label><textarea id="r-text" name="text" rows="4" placeholder="מדביקים כאן"></textarea><span class="err" role="alert" ${ui.err ? '' : 'hidden'}>${esc(ui.err)}</span></div>
+        ${ui.link ? `<a class="btn btn--ghost more" href="${esc(ui.link)}" target="_blank" rel="noopener noreferrer">פתיחת הקבלה</a>` : ''}
+        <button class="btn btn--primary more" type="submit">${icon('check')}קריאת הקבלה</button>
+        <p class="muted">הקבלה נקראת בטלפון הזה. השם, הטלפון ופרטי הכרטיס לא נשמרים.</p>
+      </form>`;
+    const sumItems = r.items.reduce((a, i) => a + i.paid, 0), gap = Math.round((r.total - sumItems) * 100) / 100, nice = new Date(r.when + 'T12:00').toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' });
+    const head = `${h.top('קבלה מרמי לוי', nice, '#/t/trips')}
+      <div class="kpis kpis--home"><div class="kpi"><b>${esc(price(r.total))}</b><span>${esc([r.branch, `${r.items.length} שורות`].filter(Boolean).join(' · '))}</span><span>${gap ? `שימו לב: סכום השורות שונה ב-${esc(price(Math.abs(gap)))}` : 'סכום השורות מתאים בדיוק'}</span></div></div>`;
+    if (r.done) return `${head}<div class="empty"><b>הקבלה הזאת כבר שמורה</b>לא צריך לעשות כלום.<div class="btn-row"><a class="btn btn--primary" href="#/t/trips/${esc(r.same.id)}">לקנייה השמורה</a></div></div>`;
+    return `${head}
+      ${r.same ? '<p class="muted note">הקנייה הזאת כבר שמורה, ולא תיכנס שוב. האישור רק יחבר לכל מוצר את הברקוד שלו, כדי שבפעם הבאה השם יזוהה לבד.</p>' : r.fill ? `<p class="muted note">הקנייה הזאת כבר נרשמה אצלכם בסכום ${esc(price(num(r.fill.total)))}, בלי מחירים. הקבלה תשלים אותה, ולא תיכנס קנייה נוספת.</p>` : ''}
+      <form class="form" data-receipt novalidate>
+        <section class="dept" id="offs">${offsHtml()}</section>
+        <section class="dept"><h2>מה קניתם</h2><p class="muted">אפשר לתקן שם. בפעם הבאה אותו ברקוד יזוהה בשם שכתבתם.</p>
+          <datalist id="common">${[...new Set([...H.keys(), ...items().map(i => i.name), ...NAMES])].map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+          <div class="card">${r.items.map((i, k) => `<div class="rline">${fixed(i) ? `<b>${esc(i.name)}</b>` : `<input data-rname="${k}" list="common" value="${esc(i.name)}" autocomplete="off" aria-label="שם המוצר: ${esc(i.raw)}">`}<em>${esc(price(i.paid))}</em><small>${esc(i.raw)} · ${esc(i.unit === KG ? `${i.qty} קילו` : `כמות ${i.qty}`)}</small></div>`).join('')}</div></section>
+        <div style="height:90px"></div>
+        <div class="savebar savebar--up"><button type="button" class="btn btn--ghost" data-rcancel>ביטול</button><button class="btn btn--primary" type="submit">${icon('check')}${r.same ? 'חיבור הברקודים' : 'שמירת הקנייה'}</button></div>
+      </form>`;
+  });
+
+  async function saveReceipt() {
+    const r = ui.rc, off = r.same ? [] : bought().filter(i => !r.keep.has(i.id)).map(i => ({ ...i }));
+    // הטלפון השני אולי הספיק לשמור את אותה קבלה
+    if (!r.same && trips().some(t => t.when === r.when && paidLines(t) && Math.abs(num(t.total) - r.total) < .01)) throw new Error('הקבלה הזאת כבר נשמרה, אולי בטלפון השני');
+    const lines = r.items.map(i => ({ cat: fixed(i) ? 'אחר' : deptFor(i.name), name: norm(i.name) || norm(i.raw), qty: i.qty, unit: i.unit === KG ? 'ק"ג' : "יח'", paid: i.paid, codes: [i.code] }));
+    const text = lines.map(l => `${l.name} | ${l.qty} ${l.unit} | ${l.paid.toFixed(2)} ₪`).join('\n');
+    const prev = r.same || r.fill, before = prev && { ...prev };
+    if (r.same) for (const l of lines) { const o = r.same.lines.find(x => norm(x.name) === l.name); if (o) { l.cat = o.cat; if (o.other) l.other = true; } }
+    const trip = await h.save('trips', prev ? { ...prev, total: r.total, bought: text, lines, note: prev.note || r.branch && `רמי לוי ${r.branch}` }
+      : { store: 'סופר', when: r.when, total: r.total, estimate: Math.round(sum(off)) || '', photo: '', link: '', note: `רמי לוי ${r.branch}`.trim(), bought: text, lines });
+    for (const i of off) await h.save('items', { ...i, status: HAVE, qty: '', unit: '', last: r.when });
+    ui.rc = null;
+    location.hash = '#/t/trips/' + trip.id;
+    setTimeout(() => h.toast(r.same ? 'הברקודים חוברו' : off.length ? `הקנייה נשמרה, ${count(off.length, 'מוצר אחד ירד', 'מוצרים ירדו')} מהרשימה` : 'הקנייה נשמרה', () => guard(async () => {
+      if (before) await h.save('trips', before); else await h.remove('trips', trip.id);
+      for (const i of off) await h.save('items', i);
+      if (!before) location.hash = '#/t/trips'; h.render();
+    })), 60);
+  }
 
   // ---------- תקציב בהגדרות ----------
   LA.settingsTop(() => `<section class="card set"><h3>יעד חודשי לקניות</h3>
@@ -304,6 +426,8 @@
     const d = b.dataset;
     if (d.store !== undefined) { ui.store = d.store; draw(); return; }
     if (d.wants !== undefined) { ui.want = !ui.want; draw(); return; }
+    if (d.rcancel !== undefined) { ui.rc = null; h.render(); return; }
+    if (d.keep) { if (!ui.rc.keep.delete(d.keep)) ui.rc.keep.add(d.keep); root.querySelector('#offs').innerHTML = offsHtml(); return; }
     if (d.all !== undefined) { ui.all = true; draw(); return; }
     if (d.pick) { if (!ui.pick.delete(d.pick)) ui.pick.add(d.pick); draw(); return; }
     if (d.copy !== undefined) { copy(message()).then(ok => h.toast(ok ? 'הרשימה הועתקה. עכשיו מדביקים בוואטסאפ' : 'ההעתקה לא הצליחה בטלפון הזה')); return; }
@@ -356,20 +480,27 @@
       guard(async () => { await addText(v); root.querySelector('[data-add] input')?.focus({ preventScroll: true }); });
       return;
     }
+    const rc = e.target.closest('[data-receipt]');
+    if (rc) {
+      e.preventDefault();
+      if (!ui.rc) { openReceipt(rc.text.value); h.render(); window.scrollTo(0, 0); return; }
+      if (busy) return;
+      busy = true;
+      guard(async () => { refresh(); await saveReceipt(); }).finally(() => { busy = false; });
+      return;
+    }
     const fin = e.target.closest('[data-finish]');
     if (!fin) return;
     e.preventDefault();
     const bad = (id, text) => { const f = fin.querySelector(`[data-f="${id}"]`), er = f.querySelector('.err'); f.classList.toggle('bad', !!text); er.hidden = !text; er.textContent = text; return !!text; };
     const total = Number(fin.total.value.replace(/[^\d.]/g, ''));
-    const link = fin.link.value.trim();
     const b1 = bad('total', total > 0 ? '' : 'כתבו כמה שילמתם');
-    const b2 = bad('link', !link || /^https?:\/\/\S+$/.test(link) ? '' : 'הקישור צריך להתחיל ב-https');
-    if (b1 || b2 || busy) return;
+    if (b1 || busy) return;
     busy = true;
     const btn = fin.querySelector('[type=submit]'); btn.disabled = true;
     const cart = finishItems().map(i => ({ ...i }));
     guard(async () => {
-      const trip = await h.save('trips', { store: fin.store.value, when: today(), total, estimate: Math.round(sum(cart)) || '', photo: fin.photo.value, link, note: '', bought: cart.map(i => i.name + (qtyText(i) ? `, ${qtyText(i)}` : '')).join('\n'),
+      const trip = await h.save('trips', { store: fin.store.value, when: today(), total, estimate: Math.round(sum(cart)) || '', photo: fin.photo.value, link: '', note: '', bought: cart.map(i => i.name + (qtyText(i) ? `, ${qtyText(i)}` : '')).join('\n'),
         lines: cart.map(i => ({ cat: i.dept, name: i.name, qty: num(i.qty), unit: i.unit === KG ? 'ק"ג' : "יח'", paid: 0 })) });
       for (const i of cart) await h.save('items', { ...i, status: HAVE, qty: '', unit: '', last: today() });
       ui.store = '';
@@ -386,7 +517,14 @@
     e.preventDefault();
     e.target.value = [e.target.value.trim(), ...t.split(/\n+/).map(x => x.trim()).filter(Boolean)].filter(Boolean).join(', ');
   });
-  window.addEventListener('hashchange', () => { ui.want = false; if (!location.hash.startsWith('#/x/more')) { ui.pick.clear(); ui.all = false; } });
+  root.addEventListener('change', e => {
+    const k = e.target.dataset.rname;
+    if (k === undefined || !ui.rc) return;
+    const it = ui.rc.items[k];
+    it.name = norm(e.target.value) || norm(it.raw); e.target.value = it.name;
+    root.querySelector('#offs').innerHTML = offsHtml();
+  });
+  window.addEventListener('hashchange', () => { ui.want = false; if (!location.hash.startsWith('#/x/receipt')) { ui.rc = null; ui.err = ''; ui.link = ''; } if (!location.hash.startsWith('#/x/more')) { ui.pick.clear(); ui.all = false; } });
 
   LA.onReady(() => h.render()); // מסך הבית המיוחד נטען אחרי הציור הראשון
 })();
