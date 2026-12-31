@@ -26,16 +26,18 @@ window.BLUEPRINT = {
           { v: 'צריך', color: 'orange' }, { v: 'בעגלה', color: 'blue' }, { v: 'יש בבית', color: 'green', done: true }
         ] },
         { id: 'always', label: 'קונים אותו קבוע', type: 'checkbox' },
-        { id: 'qty', label: 'כמות', type: 'number', default: 1 },
+        { id: 'want', label: 'לא חייבים, סתם בא לי', type: 'checkbox' },
+        { id: 'qty', label: 'כמות (אפשר להשאיר ריק)', type: 'number' },
+        { id: 'unit', label: 'הכמות היא', type: 'select', options: ['יחידות', 'קילו'] },
         { id: 'dept', label: 'מחלקה', type: 'select', options: window.HOME_SHOP.depts, default: 'אחר' },
         { id: 'store', label: 'איפה קונים', type: 'select', options: window.HOME_SHOP.stores, default: 'סופר' },
-        { id: 'price', label: 'מחיר ליחידה, בערך', type: 'money' },
+        { id: 'price', label: 'מחיר (רק אם רוצים לקבוע לבד)', type: 'money' },
         { id: 'note', label: 'הערה (סוג, חברה, גודל)', type: 'text' }
       ]
     },
     {
       id: 'trips', label: 'קניות', item: 'קנייה', icon: 'wallet',
-      title: 'store', subtitle: 'note', date: 'when', money: 'total',
+      title: 'store', subtitle: 'note', date: 'when', money: 'total', newestFirst: true,
       fields: [
         { id: 'store', label: 'איפה', type: 'select', options: window.HOME_SHOP.stores, required: true, default: 'סופר' },
         { id: 'when', label: 'תאריך', type: 'date', required: true, default: 'today' },
@@ -54,39 +56,42 @@ window.BLUEPRINT = {
   ],
   navOrder: ['shop', 'items', 'trips'],
   dashboard: { kpis: [
-    { label: 'כמה הוצאנו החודש, מתוך התקציב', table: 'trips', sum: 'total', period: 'month' },
+    { label: 'כמה הוצאנו החודש, מתוך היעד', table: 'trips', sum: 'total', period: 'month' },
     { label: 'כמה מוצרים ברשימה, וכמה זה אמור לעלות', table: 'items', count: { status: 'צריך' } },
     { label: 'מוצרים קבועים שאולי חסרים', table: 'items', count: { status: 'יש בבית' } }
   ] },
   automations: [
     { label: 'מוצר חדש נכנס לבד למחלקה הנכונה', status: 'פעיל' },
     { label: 'תזכורת למוצרים קבועים שלא נמצאים ברשימה', status: 'פעיל' },
-    { label: 'בסוף הקנייה הרשימה מתנקה והסכום נרשם בתקציב', status: 'פעיל' },
-    { label: 'שני הטלפונים מתעדכנים מאותה רשימה (אחרי חיבור לענן)', status: 'בהמשך' },
-    { label: 'מחירי רמי לוי מתעדכנים כל יום', status: 'בהמשך' },
+    { label: 'בסוף הקנייה הרשימה מתנקה והסכום נרשם בהוצאות החודש', status: 'פעיל' },
+    { label: 'שני הטלפונים מתעדכנים מאותה רשימה', status: 'פעיל' },
+    { label: 'הערכת עלות לפי מה ששילמתם בפעם הקודמת', status: 'פעיל' },
+    { label: 'הצעה למוצרים שעומדים להיגמר', status: 'פעיל' },
     { label: 'קריאת חשבונית מקישור', status: 'בהמשך' }
   ],
 
   // דוגמאות בלבד, גם המחירים. נמחקות בלחיצה אחת בהגדרות
+  demo: 2,
   samples: {
     items: [
-      { id: 'i1', name: 'עגבניות', status: 'צריך', always: true, qty: 2, dept: 'פירות וירקות', store: 'סופר', price: 7, note: 'קילו' },
-      { id: 'i2', name: 'מלפפונים', status: 'צריך', always: true, qty: 2, dept: 'פירות וירקות', store: 'סופר', price: 6, note: 'קילו' },
-      { id: 'i3', name: 'חלב', status: 'צריך', always: true, qty: 3, dept: 'חלב וביצים', store: 'סופר', price: 7, note: '3%' },
-      { id: 'i4', name: 'ביצים', status: 'בעגלה', always: true, qty: 1, dept: 'חלב וביצים', store: 'סופר', price: 14, note: 'תבנית L' },
-      { id: 'i5', name: 'אורז', status: 'צריך', always: false, qty: 1, dept: 'יבשים ושימורים', store: 'סופר', price: 10 },
-      { id: 'i6', name: 'סבון כלים', status: 'צריך', always: false, qty: 1, dept: 'ניקיון', store: 'סופר' },
+      { id: 'i1', name: 'עגבניות', status: 'צריך', always: true, qty: '', dept: 'פירות וירקות', store: 'סופר' },
+      { id: 'i2', name: 'מלפפונים', status: 'צריך', always: true, qty: 1.5, unit: 'קילו', dept: 'פירות וירקות', store: 'סופר' },
+      { id: 'i3', name: 'חלב', status: 'צריך', always: true, qty: 3, dept: 'חלב וביצים', store: 'סופר', note: '3%' },
+      { id: 'i4', name: 'ביצים', status: 'בעגלה', always: true, qty: '', dept: 'חלב וביצים', store: 'סופר' },
+      { id: 'i5', name: 'שוקולד', status: 'צריך', want: true, qty: '', dept: 'חטיפים ומתוקים', store: 'סופר' },
+      { id: 'i6', name: 'סבון כלים', status: 'צריך', qty: '', dept: 'ניקיון', store: 'סופר' },
       { id: 'i7', name: 'חלות', status: 'צריך', always: true, qty: 2, dept: 'לחם ומאפים', store: 'מאפייה', price: 12, note: 'לשבת' },
-      { id: 'i8', name: 'עוף', status: 'יש בבית', always: true, qty: 1, dept: 'בשר ודגים', store: 'קצב', price: 45 },
-      { id: 'i9', name: 'נייר טואלט', status: 'יש בבית', always: true, qty: 1, dept: 'ניקיון', store: 'סופר', price: 35 },
-      { id: 'i10', name: 'קפה', status: 'יש בבית', always: true, qty: 1, dept: 'יבשים ושימורים', store: 'סופר', price: 25 }
+      { id: 'i10', name: 'קפה', status: 'יש בבית', always: true, qty: '', dept: 'יבשים ושימורים', store: 'סופר' }
     ],
     trips: [
-      { id: 't1', store: 'סופר', when: 'today', total: 412, estimate: 390, note: 'קנייה שבועית' },
-      { id: 't2', store: 'ירקן', when: '-3d', total: 86 },
-      { id: 't3', store: 'קצב', when: '-6d', total: 174, estimate: 180 },
-      { id: 't4', store: 'סופר', when: '-8d', total: 455, estimate: 430, note: 'קנייה שבועית' },
-      { id: 't5', store: 'מאפייה', when: '-13d', total: 38 },
+      { id: 't1', store: 'סופר', when: '-9d', total: 212, estimate: 200, note: 'דוגמה', lines: [
+        { cat: 'פירות וירקות', name: 'עגבניות', qty: 2, unit: 'ק"ג', paid: 13.8 }, { cat: 'פירות וירקות', name: 'מלפפונים', qty: 1.5, unit: 'ק"ג', paid: 8.9 }, { cat: 'פירות וירקות', name: 'בננות', qty: 1.2, unit: 'ק"ג', paid: 9.5 },
+        { cat: 'חלב וביצים', name: 'חלב', qty: 4, unit: "יח'", paid: 28.8 }, { cat: 'חלב וביצים', name: 'ביצים', qty: 1, unit: "יח'", paid: 13.9 }, { cat: 'חלב וביצים', name: 'קוטג׳', qty: 2, unit: "יח'", paid: 11.8 },
+        { cat: 'לחם ומאפים', name: 'לחם', qty: 1, unit: "יח'", paid: 8.3 }, { cat: 'בשר ודגים', name: 'חזה עוף', qty: 1.5, unit: 'ק"ג', paid: 52 }, { cat: 'חטיפים ומתוקים', name: 'שוקולד', qty: 2, unit: "יח'", paid: 13 }] },
+      { id: 't2', store: 'סופר', when: '-18d', total: 189, estimate: 195, note: 'דוגמה', lines: [
+        { cat: 'פירות וירקות', name: 'בננות', qty: 1.1, unit: 'ק"ג', paid: 8.7 }, { cat: 'חלב וביצים', name: 'חלב', qty: 4, unit: "יח'", paid: 28.8 }, { cat: 'חלב וביצים', name: 'קוטג׳', qty: 2, unit: "יח'", paid: 11.8 },
+        { cat: 'לחם ומאפים', name: 'לחם', qty: 1, unit: "יח'", paid: 8.3 }, { cat: 'ניקיון', name: 'נייר טואלט', qty: 1, unit: "יח'", paid: 35 }, { cat: 'יבשים ושימורים', name: 'אורז', qty: 2, unit: "יח'", paid: 19.8 }] },
+      { id: 't3', store: 'ירקן', when: '-3d', total: 86 },
       { id: 't6', store: 'סופר', when: '-35d', total: 498 }
     ]
   }

@@ -1,6 +1,6 @@
 // שומר את קבצי המערכת בטלפון, כדי שהיא תיפתח מהר גם עם קליטה חלשה.
 // הנתונים עצמם תמיד מגיעים מהענן.
-const CACHE = 'home-shopping-v202612311958';
+const CACHE = 'home-shopping-v202612312040';
 const SHELL = ['./', 'app.css', 'app.js', 'blueprint.js', 'config.js', 'custom.js', 'supabase.min.js', 'icon.svg', 'icon-180.png', 'icon-512.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {

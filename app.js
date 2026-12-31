@@ -123,8 +123,8 @@
   const Demo = {
     load() {
       if (PREVIEW) return { rows: seedRows(), settings: {} };
-      try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.rows) return s; } catch { /* ריק */ }
-      const s = { rows: seedRows(), settings: {} };
+      try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.rows && s.demo === BP.demo) return s; } catch { /* ריק */ }
+      const s = { rows: seedRows(), settings: {}, demo: BP.demo };
       Demo.persist(s);
       return s;
     },
@@ -455,6 +455,7 @@
     const sf = statusField(t);
     const created = r => new Date(r.created_at).getTime();
     if (!t.date) return [...rows].sort((a, b) => created(b) - created(a));
+    if (t.newestFirst) return [...rows].sort((a, b) => String(b[t.date] || '').localeCompare(String(a[t.date] || '')) || created(b) - created(a));
     const rank = r => {
       const d = r[t.date] ? new Date(r[t.date]) : null;
       if (sf && isDone(sf, r[sf.id])) return 3;
